@@ -421,7 +421,7 @@ def display_result(result: Dict, search_type: str = "", query: str = ""):
         if code == "UNAUTHORIZED":
             warn("Session expired or invalid. Use option 3 to Log Out, then option 2 to Log In again.")
         elif code in ("FORBIDDEN", "INSUFFICIENT_CREDITS"):
-            warn("No credits remaining. Contact @darkboxesAdmin to buy more credits or a plan.")
+            warn("No credits remaining. Contact @darkboxesAdmin to buy more credits.")
         return
 
     data = result.get("data", {})
@@ -493,7 +493,7 @@ def flow_register():
     """Register a new account — no Telegram needed."""
     section("CREATE NEW ACCOUNT")
     print(f"  {C.YLW}You do not need a Telegram account to register.{C.R}")
-    print(f"  {C.BLK}Credits and plans can be purchased from the Telegram bot{C.R}")
+    print(f"  {C.BLK}Credits can be purchased from the Telegram bot{C.R}")
     print(f"  {C.BLK}(@darkboxesAdmin) or directly through the terminal.{C.R}\n")
 
     while True:
@@ -530,14 +530,14 @@ def flow_register():
         field("Account ID",  acc_id)
         field("Username",    username)
         field("Credits",     str(credits))
-        field("Plan",        "None (purchase to activate)")
+        field("Plan",        "Pay-Per-Search")
         print(f"  {C.GRN}{'─'*50}{C.R}")
         print()
         warn("SAVE your Account ID and password — they will not be shown again.")
         warn("If you lose them, contact @darkboxesAdmin or yadiify@gmail.com")
         print()
         info("To log in, use option 2 in the main menu.")
-        info("To buy credits/plans, contact the Telegram bot or @darkboxesAdmin.")
+        info("To buy credits, use option 20 or contact @darkboxesAdmin.")
     else:
         err(result.get("message", "Registration failed."))
 
@@ -568,7 +568,7 @@ def flow_login() -> bool:
         session.api_key    = result.get("api_key", "")
         session.username   = identifier
         session.credits    = result.get("credits", 0)
-        session.plan       = result.get("plan", "None")
+        session.plan       = result.get("plan", "Pay-Per-Search")
         session.save()
 
         ok("Login successful!")
@@ -737,16 +737,12 @@ def flow_check_balance():
         print()
         field("Account ID",    session.account_id)
         field("Credits",       str(d.get("credits", session.credits)))
-        plan = d.get("plan", session.plan) or "None"
+        plan = d.get("plan", session.plan) or "Pay-Per-Search"
         field("Plan",          plan)
-        if plan and plan != "None":
-            field("Valid Until",   d.get("valid_until", "—"))
-            if d.get("daily_limit", 0) > 0:
-                field("Daily Used",    f"{d.get('daily_used',0)} / {d.get('daily_limit',0)}")
         field("Total Searches", str(d.get("total_searches", 0)))
         # Update session
         session.credits = d.get("credits", session.credits)
-        session.plan    = d.get("plan", session.plan)
+        session.plan    = d.get("plan", "Pay-Per-Search")
         session.save()
     else:
         err(result.get("message", "Could not fetch balance."))
@@ -818,17 +814,23 @@ def flow_view_docs():
 
 def flow_how_to_buy():
     """Show how to purchase credits / plans."""
-    section("HOW TO BUY CREDITS / PLANS")
+    section("HOW TO BUY CREDITS")
     print(f"""
   {C.YLW}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━{C.R}
+
+  {C.B}PAY-PER-SEARCH PRICING{C.R}
+  {C.BLK}─────────────────────{C.R}
+  • {C.GRN}1 Search{C.R}    → ₹10
+  • {C.GRN}12 Searches{C.R} → ₹100  (Save ₹20)
+  • {C.GRN}20 Searches{C.R} → ₹150  (Save ₹50)
 
   {C.B}OPTION 1: Via Telegram Bot{C.R}
   {C.BLK}─────────────────────────{C.R}
   1. Open Telegram and find our bot.
-  2. Tap {C.CYN}💎 Premium Plans{C.R} in the menu.
-  3. Select a plan and pay via UPI.
+  2. Tap {C.CYN}💎 Buy Credits{C.R} in the menu.
+  3. Select a package and pay via UPI.
   4. Enter your UTR / Transaction Number when prompted.
-  5. Admin verifies manually — activated within 5–15 min.
+  5. Credits added automatically within 5–15 min.
 
   {C.B}OPTION 2: Direct Contact{C.R}
   {C.BLK}────────────────────────{C.R}
@@ -840,15 +842,6 @@ def flow_how_to_buy():
   {C.BLK}──────────────{C.R}
   • UPI ID : {C.GRN}darkboxes@ybl{C.R}
 
-  {C.B}Plans Available{C.R}
-  {C.BLK}───────────────{C.R}
-  ⚡ Starter Pack      5 searches     ₹100
-  🔍 Explorer Pack    15 searches     ₹250
-  🚀 Daily 10/30d     10/day·30 days  ₹800
-  💎 Daily 20/30d     20/day·30 days  ₹1000
-  🌟 Daily 10/60d     10/day·2 months ₹1500
-  👑 Daily 20/60d     20/day·2 months ₹1800
-
   {C.YLW}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━{C.R}
   """)
 
@@ -857,31 +850,28 @@ def flow_buy_credits():
     """Interactive buy flow: show plans → user picks → pays UPI → submits UTR."""
     if not _require_login():
         return
-    section("BUY CREDITS / PLANS")
+    section("BUY CREDITS")
 
     PLANS = [
-        ("credits_5",  "⚡ Starter Pack",    "5 searches",          "₹100"),
-        ("credits_15", "🔍 Explorer Pack",   "15 searches",         "₹250"),
-        ("daily10_30", "🚀 Daily 10/30d",    "10/day · 30 days",    "₹800"),
-        ("daily20_30", "💎 Daily 20/30d",    "20/day · 30 days",    "₹1000"),
-        ("daily10_60", "🌟 Daily 10/60d",    "10/day · 2 months",   "₹1500"),
-        ("daily20_60", "👑 Daily 20/60d",    "20/day · 2 months",   "₹1800"),
+        ("credits_1",   "🔍 Single Search",    "1 search",          "₹10"),
+        ("credits_12",  "📦 Value Pack",       "12 searches",       "₹100"),
+        ("credits_20",  "🚀 Super Saver",      "20 searches",       "₹150"),
     ]
 
     w = min(TERM_WIDTH, 60)
     print(f"  {C.BLK}{'─'*w}{C.R}")
-    print(f"  {C.B}Available Plans{C.R}")
+    print(f"  {C.B}Available Credit Packs{C.R}")
     print(f"  {C.BLK}{'─'*w}{C.R}")
     for i, (key, name, desc, price) in enumerate(PLANS, 1):
         if NARROW:
             print(f"  {C.YLW}[{i}]{C.R}")
             print(f"      {name}  {C.BLK}{desc}{C.R}  {C.GRN}{price}{C.R}")
         else:
-            print(f"  {C.YLW}[{i}]{C.R}  {name:<22} {C.BLK}{desc:<22}{C.R}  {C.GRN}{price}{C.R}")
+            print(f"  {C.YLW}[{i}]{C.R}  {name:<20} {C.BLK}{desc:<15}{C.R}  {C.GRN}{price}{C.R}")
     print(f"  {C.YLW}[0]{C.R}  Cancel")
     print(f"  {C.BLK}{'─'*w}{C.R}\n")
 
-    choice_p = prompt("Select plan number")
+    choice_p = prompt("Select pack number")
     if not choice_p or choice_p == "0":
         warn("Cancelled.")
         return
@@ -899,14 +889,14 @@ def flow_buy_credits():
     print()
     print(f"  {C.B}Payment Instructions{C.R}")
     print(f"  {C.BLK}{'─'*w}{C.R}")
-    print(f"  Plan     : {plan_name}  ({plan_desc})")
-    print(f"  Amount   : {C.GRN}{plan_price}{C.R}")
-    print(f"  UPI ID   : {C.CYN}darkboxes@ybl{C.R}")
+    print(f"  Pack      : {plan_name}  ({plan_desc})")
+    print(f"  Amount    : {C.GRN}{plan_price}{C.R}")
+    print(f"  UPI ID    : {C.CYN}darkboxes@ybl{C.R}")
     print(f"  {C.BLK}{'─'*w}{C.R}")
     print(f"  {C.YLW}1. Open any UPI app (GPay, PhonePe, Paytm, etc.){C.R}")
     print(f"  {C.YLW}2. Pay {plan_price} to  darkboxes@ybl{C.R}")
     print(f"  {C.YLW}3. Note the 12-digit UTR / Transaction ID{C.R}")
-    print(f"  {C.YLW}4. Enter it below — admin will activate within 5–15 min{C.R}")
+    print(f"  {C.YLW}4. Enter it below — credits added within 5–15 min{C.R}")
     print()
 
     utr = prompt("Enter UTR / Transaction ID (or 0 to cancel)")
@@ -924,12 +914,12 @@ def flow_buy_credits():
     if result.get("status") == "success":
         ok("Payment submitted successfully!")
         print()
-        field("Plan",   result.get("plan", plan_name))
-        field("UTR",    utr)
-        field("Status", "Pending admin approval")
+        field("Pack",    plan_name)
+        field("UTR",     utr)
+        field("Status",  "Pending admin approval")
         print()
-        info("You will be notified on Telegram once activated (5–15 min).")
-        info("If not activated in 30 min, contact @darkboxesAdmin with your UTR.")
+        info("You will be notified on Telegram once credits are added (5–15 min).")
+        info("If not added in 30 min, contact @darkboxesAdmin with your UTR.")
     else:
         err(result.get("message", "Submission failed."))
         warn("If payment was made, contact @darkboxesAdmin with your UTR and Account ID.")
@@ -960,7 +950,7 @@ def flow_support():
   {C.BLK}─────────────{C.R}
   • Forgot password  → Contact {SUPPORT_TG}
   • Payment not done → Share UTR with admin
-  • Search failed    → Check credits (opt 20)
+  • Search failed    → Check credits (opt 16)
   • Account banned   → Email {SUPPORT_EMAIL}
 
   {C.YLW}Never share your password with anyone.{C.R}
@@ -1052,11 +1042,11 @@ def display_menu():
         ("15", "📦 Batch Search (multiple queries)"),
         ("",   ""),
         ("",  "── ACCOUNT & INFO ──────────────────────────"),
-        ("16", "💰 Check Balance & Plan"),
+        ("16", "💰 Check Balance & Credits"),
         ("17", "📊 View Usage Statistics"),
         ("18", "🌐 System Status"),
         ("19", "📖 API Documentation"),
-        ("20", "💳 Buy Credits / Plans  (Pay via UPI)"),
+        ("20", "💳 Buy Credits  (Pay via UPI)"),
         ("21", "🆘 Support & Contact"),
         ("22", "📁 View Saved Results"),
         ("",   ""),
@@ -1162,11 +1152,11 @@ def main():
             if _r.get("status") == "success":
                 _d = _r.get("data", {})
                 session.credits = _d.get("credits", session.credits)
-                session.plan    = _d.get("plan", session.plan)
+                session.plan    = _d.get("plan", "Pay-Per-Search")
                 session.save()
         except Exception:
             pass
-        ok(f"Session restored  ·  Account: {session.account_id}  ·  Credits: {session.credits}  ·  Plan: {session.plan or 'None'}")
+        ok(f"Session restored  ·  Account: {session.account_id}  ·  Credits: {session.credits}  ·  Plan: {session.plan or 'Pay-Per-Search'}")
         try:
             input(f"  {C.BLK}Press Enter to continue...{C.R}")
         except (KeyboardInterrupt, EOFError):
